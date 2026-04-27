@@ -1,0 +1,38 @@
+# Maven
+target/
+*.log
+.m2/
+
+# Vite
+node_modules/
+dist/
+.env
+
+# Docker
+*.docker
+
+# --- IDE & System ---
+.idea/
+.vscode/
+*.iml
+.DS_Store
+*.log
+temp/
+
+# --- Secrets & Configs ---
+.env
+.env.local
+**/finebank-frontend/.env.development
+**/finebank-frontend/.env.production
+
+# --- Backend (Spring Boot) ---
+**/target/
+**/*.class
+**/mvnw
+**/mvnw.cmd
+**/.mvn/wrapper/maven-wrapper.jar
+
+# --- Frontend (React) ---
+**/node_modules/
+**/dist/
+**/.cache/

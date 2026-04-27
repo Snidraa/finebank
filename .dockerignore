@@ -1,0 +1,27 @@
+# Общие файлы
+.git
+.gitignore
+README.md
+LICENSE
+*.md
+
+# Docker
+.env
+docker-compose.yml
+
+# Бэкенд (Spring Boot)
+finebank-backend/target/
+finebank-backend/.mvn/
+finebank-backend/mvnw
+finebank-backend/mvnw.cmd
+finebank-backend/.idea/
+finebank-backend/*.iml
+
+# Фронтенд (React+TypeScript)
+finebank-frontend/node_modules/
+finebank-frontend/dist/
+finebank-frontend/.env.local
+finebank-frontend/.env.development
+finebank-frontend/.env.production
+finebank-frontend/.cache/
+finebank-frontend/.idea/
