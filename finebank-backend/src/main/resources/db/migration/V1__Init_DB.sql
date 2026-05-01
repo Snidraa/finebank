@@ -48,7 +48,8 @@ CREATE TABLE categories (
 
     name VARCHAR(255) NOT NULL,
     type transaction_type NOT NULL,
-    description TEXT,
+	icon_name VARCHAR(50)
+	description TEXT,
 
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -74,7 +75,8 @@ CREATE TABLE cards (
     account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT,
 
     name VARCHAR(255) NOT NULL,
-    last_four_digits CHAR(4) CHECK (last_four_digits ~ '^[0-9]{4}$'),
+    provider VARCHAR(20)
+	last_four_digits VARCHAR(4) CHECK (last_four_digits ~ '^[0-9]{4}$'),
     description TEXT,
 
     is_active BOOLEAN NOT NULL DEFAULT TRUE,

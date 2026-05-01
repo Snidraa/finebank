@@ -34,6 +34,9 @@ public class Category extends BaseEntity {
 	@Column(name = "type", nullable = false)
 	private TransactionType transactionType;
 
+	@Column(name = "icon_name")
+	private String iconName;
+
 	private String description;
 
 	@ManyToOne(fetch = FetchType.LAZY)
