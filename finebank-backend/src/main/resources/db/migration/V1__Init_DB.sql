@@ -1,5 +1,13 @@
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
+CREATE OR REPLACE FUNCTION update_updated_at_column()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW.updated_at = CURRENT_TIMESTAMP;
+    RETURN NEW;
+END;
+$$ language 'plpgsql';
+
 -- 1. ENUMS
 CREATE TYPE user_role AS ENUM ('USER', 'ADMIN', 'PREMIUM');
 CREATE TYPE transaction_type AS ENUM ('INCOME', 'EXPENSE');
@@ -42,22 +50,7 @@ CREATE TABLE users (
     is_deleted BOOLEAN NOT NULL DEFAULT FALSE
 );
 
-CREATE TABLE categories (
-    id UUID PRIMARY KEY,
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
-
-    name VARCHAR(255) NOT NULL,
-    type transaction_type NOT NULL,
-	icon_name VARCHAR(50)
-	description TEXT,
-
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    version INTEGER NOT NULL DEFAULT 0,
-    is_deleted BOOLEAN NOT NULL DEFAULT FALSE
-);
-
-CREATE TABLE accounts (
+CREATE TABLE spaces (
     id UUID PRIMARY KEY,
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
 
@@ -70,12 +63,27 @@ CREATE TABLE accounts (
     is_deleted BOOLEAN NOT NULL DEFAULT FALSE
 );
 
-CREATE TABLE cards (
+CREATE TABLE categories (
     id UUID PRIMARY KEY,
-    account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
 
     name VARCHAR(255) NOT NULL,
-    provider VARCHAR(20)
+    type transaction_type NOT NULL,
+	icon_name VARCHAR(50),
+	description TEXT,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    version INTEGER NOT NULL DEFAULT 0,
+    is_deleted BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+CREATE TABLE cards (
+    id UUID PRIMARY KEY,
+    space_id UUID NOT NULL REFERENCES spaces(id) ON DELETE RESTRICT,
+
+    name VARCHAR(255) NOT NULL,
+    provider VARCHAR(20),
 	last_four_digits VARCHAR(4) CHECK (last_four_digits ~ '^[0-9]{4}$'),
     description TEXT,
 
@@ -89,7 +97,7 @@ CREATE TABLE cards (
 
 CREATE TABLE bills (
     id UUID PRIMARY KEY,
-    account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT,
+    space_id UUID NOT NULL REFERENCES spaces(id) ON DELETE RESTRICT,
     category_id UUID NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
 
     name VARCHAR(255) NOT NULL,
@@ -109,14 +117,15 @@ CREATE TABLE bills (
     version INTEGER NOT NULL DEFAULT 0,
     is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
 
-    CONSTRAINT check_bill_recurrence CHECK (
-        (recurrence_type = 'NONE') OR (next_due_date IS NOT NULL AND recurrence_interval IS NOT NULL)
-    )
+	CONSTRAINT check_bill_recurrence CHECK (
+		(recurrence_type = 'NONE' AND recurrence_interval IS NULL) OR 
+		(recurrence_type != 'NONE' AND recurrence_interval IS NOT NULL AND next_due_date IS NOT NULL)
+	)
 );
 
 CREATE TABLE transactions (
     id UUID PRIMARY KEY,
-    account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT,
+    space_id UUID NOT NULL REFERENCES spaces(id) ON DELETE RESTRICT,
     category_id UUID NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
     card_id UUID REFERENCES cards(id) ON DELETE SET NULL,
     bill_id UUID REFERENCES bills(id) ON DELETE SET NULL,
@@ -134,7 +143,7 @@ CREATE TABLE transactions (
 
 CREATE TABLE budgets (
     id UUID PRIMARY KEY,
-    account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT,
+    space_id UUID NOT NULL REFERENCES spaces(id) ON DELETE RESTRICT,
     category_id UUID REFERENCES categories(id) ON DELETE SET NULL,
 
     name VARCHAR(255) NOT NULL,
@@ -152,12 +161,12 @@ CREATE TABLE budgets (
     is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
 
     CONSTRAINT check_budget_dates CHECK (end_date IS NULL OR end_date >= start_date),
-    CONSTRAINT check_budget_target CHECK (account_id IS NOT NULL OR category_id IS NOT NULL)
+    CONSTRAINT check_budget_target CHECK (space_id IS NOT NULL OR category_id IS NOT NULL)
 );
 
 CREATE TABLE goals (
     id UUID PRIMARY KEY,
-    account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT,
+    space_id UUID NOT NULL REFERENCES spaces(id) ON DELETE RESTRICT,
     category_id UUID REFERENCES categories(id) ON DELETE SET NULL,
 
     name VARCHAR(255) NOT NULL,
@@ -177,7 +186,7 @@ CREATE TABLE goals (
 CREATE TABLE notifications (
     id UUID PRIMARY KEY,
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
-    account_id UUID REFERENCES accounts(id) ON DELETE SET NULL,
+    space_id UUID REFERENCES spaces(id) ON DELETE SET NULL,
 
     transaction_id UUID REFERENCES transactions(id) ON DELETE SET NULL,
     bill_id UUID REFERENCES bills(id) ON DELETE SET NULL,
@@ -199,19 +208,34 @@ CREATE TABLE notifications (
 );
 
 -- 3. INDEXES
+-- === UNIQUE INDEXES ===
 CREATE UNIQUE INDEX idx_users_email_active ON users(email) WHERE is_deleted = FALSE;
-CREATE UNIQUE INDEX idx_categories_unique_active ON categories(user_id, name, type) WHERE is_deleted = FALSE;
-CREATE INDEX idx_accounts_user_id ON accounts(user_id) WHERE is_deleted = FALSE;
-CREATE INDEX idx_categories_user_id ON categories(user_id) WHERE is_deleted = FALSE;
-CREATE INDEX idx_cards_account_id ON cards(account_id) WHERE is_deleted = FALSE;
-CREATE INDEX idx_bills_account_id ON bills(account_id) WHERE is_deleted = FALSE;
-CREATE INDEX idx_bills_due_date ON bills(next_due_date) WHERE is_deleted = FALSE AND status = 'PENDING';
-CREATE INDEX idx_transactions_account_time ON transactions(account_id, transaction_time) WHERE is_deleted = FALSE;
-CREATE INDEX idx_transactions_category_time ON transactions(category_id, transaction_time) WHERE is_deleted = FALSE;
-CREATE INDEX idx_transactions_card_id ON transactions(card_id) WHERE is_deleted = FALSE;
-CREATE INDEX idx_budgets_account_id ON budgets(account_id) WHERE is_deleted = FALSE;
-CREATE INDEX idx_goals_account_id ON goals(account_id) WHERE is_deleted = FALSE;
-CREATE INDEX idx_notifications_user_unread ON notifications(user_id) WHERE is_read = FALSE AND is_deleted = FALSE;
+CREATE UNIQUE INDEX idx_spaces_user_name_active ON spaces(user_id, name) WHERE is_deleted = FALSE;
+CREATE UNIQUE INDEX idx_categories_user_name_type_active ON categories(user_id, name, type) WHERE is_deleted = FALSE;
+CREATE UNIQUE INDEX idx_cards_space_name_active ON cards(space_id, name) WHERE is_deleted = FALSE;
+CREATE UNIQUE INDEX idx_bills_space_name_active ON bills(space_id, name) WHERE is_deleted = FALSE;
+CREATE UNIQUE INDEX idx_budgets_space_category_period_active ON budgets(space_id, category_id, period) WHERE is_deleted = FALSE;
 
+-- === PERFORMANCE INDEXES ===
+CREATE INDEX idx_categories_user_active ON categories(user_id) WHERE is_deleted = FALSE;
+CREATE INDEX idx_bills_pending_due_date ON bills(next_due_date) WHERE is_deleted = FALSE AND status = 'PENDING';
+CREATE INDEX idx_transactions_space_time ON transactions(space_id, transaction_time) WHERE is_deleted = FALSE;
+CREATE INDEX idx_transactions_category_time ON transactions(category_id, transaction_time) WHERE is_deleted = FALSE;
+CREATE INDEX idx_transactions_card_active ON transactions(card_id) WHERE is_deleted = FALSE;
+CREATE INDEX idx_goals_space_active ON goals(space_id) WHERE is_deleted = FALSE;
+CREATE INDEX idx_notifications_unread ON notifications(user_id) WHERE is_read = FALSE AND is_deleted = FALSE;
+
+-- === SYSTEM/SECURITY INDEXES ===
 CREATE INDEX idx_users_verification_token ON users(verification_token) WHERE verification_token IS NOT NULL;
 CREATE INDEX idx_users_reset_password_token ON users(reset_password_token) WHERE reset_password_token IS NOT NULL;
+
+-- === TRIGGERS ===
+CREATE TRIGGER update_users_modtime BEFORE UPDATE ON users FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+CREATE TRIGGER update_spaces_modtime BEFORE UPDATE ON spaces FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+CREATE TRIGGER update_categories_modtime BEFORE UPDATE ON categories FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+CREATE TRIGGER update_cards_modtime BEFORE UPDATE ON cards FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+CREATE TRIGGER update_bills_modtime BEFORE UPDATE ON bills FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+CREATE TRIGGER update_transactions_modtime BEFORE UPDATE ON transactions FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+CREATE TRIGGER update_budgets_modtime BEFORE UPDATE ON budgets FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+CREATE TRIGGER update_goals_modtime BEFORE UPDATE ON goals FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+CREATE TRIGGER update_notifications_modtime BEFORE UPDATE ON notifications FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();

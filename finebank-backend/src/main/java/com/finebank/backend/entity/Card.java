@@ -41,6 +41,6 @@ public class Card extends BaseEntity {
 	private boolean isActive = true;
 
 	@ManyToOne(fetch = FetchType.LAZY)
-	@JoinColumn(name = "account_id", nullable = false, updatable = false)
-	private Account account;
+	@JoinColumn(name = "space_id", nullable = false, updatable = false)
+	private Space space;
 }

@@ -14,13 +14,13 @@ import lombok.Setter;
 import lombok.experimental.SuperBuilder;
 
 @Entity
-@Table(name = "accounts")
+@Table(name = "spaces")
 @Getter
 @Setter
 @SuperBuilder
 @NoArgsConstructor
 @AllArgsConstructor
-public class Account extends BaseEntity {
+public class Space extends BaseEntity {
 	@Column(nullable = false)
 	private String name;
 

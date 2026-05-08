@@ -97,7 +97,7 @@ public class User extends BaseEntity {
 
 	@OneToMany(mappedBy = "user", fetch = FetchType.LAZY)
 	@Builder.Default
-	private List<Account> accounts = new ArrayList<>();
+	private List<Space> spaces = new ArrayList<>();
 
 	@OneToMany(mappedBy = "user", fetch = FetchType.LAZY)
 	@Builder.Default
